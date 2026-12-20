@@ -1,0 +1,19 @@
+DEAD SHIFT - putting the game online for co-op (free)
+
+Option A - GitHub Pages (permanent link)
+1. Sign in to github.com as TheLoneSurvivor1 and create a new PUBLIC repository named: dead-shift
+2. In the new repo: Add file -> Upload files. Drag in EVERYTHING from this folder
+   (index.html, game.js, lobby3d.js, the assets folder and the vendor folder). Commit.
+3. Settings -> Pages -> Build and deployment -> Source: Deploy from a branch -> Branch: main / (root) -> Save.
+4. After about a minute the game is live at:  https://thelonesurvivor1.github.io/dead-shift/
+
+Option B - Netlify Drop (fastest, from a laptop or the Legion Go)
+1. Go to https://app.netlify.com/drop
+2. Drag this whole unzipped folder onto the page. You get a live link straight away.
+3. Make a free Netlify account when it asks, so the link doesn't expire.
+
+Playing co-op
+- Everyone opens the same link, presses PLAY.
+- One person picks HOST CO-OP and reads out the 4-letter code.
+- The others pick JOIN CO-OP and type the code. Host presses START GAME.
+- Works best when everyone is on the same Wi-Fi. Phones, the Legion Go and PCs can all play together.
