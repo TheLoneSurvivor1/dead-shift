@@ -1651,17 +1651,60 @@ function showRoom(which) {
 }
 
 /* ---------- controller (Gamepad API) ---------- */
-let padMX = 0, padMY = 0, padFiring = false, padPrev = [], padGp = null, padBlocked = false, navT = 0;
+let padMX = 0, padMY = 0, padFiring = false, padPrev = [], padGp = null, padBlocked = false, navT = 0, padCount = 0, padNames = [], padLive = '';
 function rumble(ms, strong, weak) {
   if (!SET.rumble || inputMode !== 'pad' || !padGp || !padGp.vibrationActuator) return;
   try { const p = padGp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); if (p && p.catch) p.catch(() => {}); } catch (_) {}
 }
-function getPad() {
-  if (!navigator.getGamepads || padBlocked) return null;
+function getPads() {
+  if (!navigator.getGamepads || padBlocked) return [];
   let list;
-  try { list = navigator.getGamepads(); } catch (_) { padBlocked = true; return null; }
-  for (const g of list || []) if (g && g.connected) return g;
-  return null;
+  try { list = navigator.getGamepads(); } catch (_) { padBlocked = true; return []; }
+  return [...(list || [])].filter(g => g && g.connected);
+}
+/* Normalise any pad to the standard layout: 17 buttons (Xbox order) + 4 axes (LX, LY, RX, RY).
+   Handhelds like the Legion Go can show up as several devices, or with a non-standard mapping
+   (D-input), so every connected pad is read and merged. */
+function readPad(g) {
+  const bv = i => { const b = g.buttons[i]; return b ? (typeof b === 'object' ? (b.pressed ? Math.max(b.value, 1) : b.value) : b) : 0; };
+  const b = new Array(17).fill(0), a = [0, 0, 0, 0], A = g.axes || [];
+  if (g.mapping === 'standard') {
+    for (let i = 0; i < 17; i++) b[i] = bv(i);
+    for (let i = 0; i < 4; i++) a[i] = A[i] || 0;
+  } else {
+    for (let i = 0; i < 12; i++) b[i] = bv(i);
+    a[0] = A[0] || 0; a[1] = A[1] || 0;
+    if (A.length >= 6 && (A[2] || 0) < -0.5 && (A[5] || 0) < -0.5) {
+      // xpad-style: LX LY LT RX RY RT (+ D-pad on 6/7)
+      a[2] = A[3] || 0; a[3] = A[4] || 0;
+      b[6] = Math.max(b[6], ((A[2] || -1) + 1) / 2); b[7] = Math.max(b[7], ((A[5] || -1) + 1) / 2);
+      if (A.length >= 8) { b[14] = A[6] < -0.5 ? 1 : 0; b[15] = A[6] > 0.5 ? 1 : 0; b[12] = A[7] < -0.5 ? 1 : 0; b[13] = A[7] > 0.5 ? 1 : 0; }
+    } else {
+      a[2] = A[2] || 0; a[3] = A[3] || 0;
+      // Chrome on Windows puts a D-input hat (D-pad) on axis 9: -1 = up, clockwise in steps of 2/7, ~1.29 = centred
+      const h = A[9];
+      if (A.length > 9 && h >= -1.01 && h <= 1.01) {
+        const d = Math.round((h + 1) * 3.5) % 8;
+        b[12] = (d === 7 || d === 0 || d === 1) ? 1 : 0; b[15] = (d >= 1 && d <= 3) ? 1 : 0;
+        b[13] = (d >= 3 && d <= 5) ? 1 : 0; b[14] = (d >= 5 && d <= 7) ? 1 : 0;
+      }
+    }
+    // some D-input pads report Back/Start at 8/9 as standard; L3/R3 at 10/11
+  }
+  return { b, a };
+}
+function getPad() {
+  const pads = getPads(); padCount = pads.length; padNames = pads.map(g => g.id + (g.mapping === 'standard' ? '' : ' (generic)'));
+  if (!pads.length) return null;
+  const out = { b: new Array(17).fill(0), a: [0, 0, 0, 0], gp: null };
+  let bestT = -1;
+  for (const g of pads) {
+    const r = readPad(g);
+    for (let i = 0; i < 17; i++) out.b[i] = Math.max(out.b[i], r.b[i]);
+    for (let i = 0; i < 4; i++) if (Math.abs(r.a[i]) > Math.abs(out.a[i])) out.a[i] = r.a[i];
+    if (g.vibrationActuator && (g.timestamp || 0) > bestT) { bestT = g.timestamp || 0; out.gp = g; }
+  }
+  return out;
 }
 function padNavTargets() {
   const root = editing ? null : [...document.querySelectorAll('.scr.on')].pop();
@@ -1689,13 +1732,15 @@ function padMove(dx, dy) {
   if (best) padFocus(best);
 }
 function pollPad(dt) {
-  const gp = getPad(); padGp = gp;
-  if (!gp) { padMX = padMY = 0; padFiring = false; return; }
-  const B = i => !!gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.45);
+  const gp = getPad(); padGp = gp && gp.gp;
+  if (!gp) { padMX = padMY = 0; padFiring = false; padLive = ''; return; }
+  const B = i => gp.b[i] > 0.45;
   const P_ = i => B(i) && !padPrev[i];
   const dz = v => Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86;
-  const ax = i => dz(gp.axes[i] || 0);
-  if (gp.buttons.some((_, i) => B(i)) || gp.axes.some(v => Math.abs(v) > 0.5)) setInput('pad');
+  const ax = i => dz(gp.a[i] || 0);
+  const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
+  padLive = gp.b.map((v, i) => v > 0.45 ? NAMES[i] : '').filter(Boolean).concat(Math.hypot(gp.a[0], gp.a[1]) > 0.5 ? ['L-stick'] : [], Math.hypot(gp.a[2], gp.a[3]) > 0.5 ? ['R-stick'] : []).join(' ');
+  if (padLive) setInput('pad');
   if (state === 'play' && !editing) {
     padMX = ax(0); padMY = -ax(1);
     const rx = ax(2);
@@ -1711,7 +1756,7 @@ function pollPad(dt) {
   } else {
     padMX = padMY = 0; padFiring = false;
     let dx = (B(15) ? 1 : 0) - (B(14) ? 1 : 0), dy = (B(13) ? 1 : 0) - (B(12) ? 1 : 0);
-    if (!dx && !dy) { const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0; if (Math.abs(sx) > 0.6) dx = Math.sign(sx); else if (Math.abs(sy) > 0.6) dy = Math.sign(sy); }
+    if (!dx && !dy) { const sx = gp.a[0] || 0, sy = gp.a[1] || 0; if (Math.abs(sx) > 0.6) dx = Math.sign(sx); else if (Math.abs(sy) > 0.6) dy = Math.sign(sy); }
     navT -= dt;
     if ((dx || dy) && navT <= 0) { padMove(dx, dy); navT = 0.2; } else if (!dx && !dy) navT = 0;
     if (P_(0)) { const f = document.querySelector('.pf'); if (f && f.type !== 'range') f.click(); else if (!f) padMove(0, 1); }
@@ -1721,8 +1766,18 @@ function pollPad(dt) {
     }
     if (P_(9)) { if (state === 'paused') resume(); else if ($('title').classList.contains('on') && !$('bPlay').disabled) $('bPlay').click(); else if ($('over').classList.contains('on')) $('bAgain').click(); }
   }
-  padPrev = gp.buttons.map((_, i) => B(i));
+  padPrev = gp.b.map((_, i) => B(i));
 }
+function padStatusText() {
+  if (!navigator.getGamepads) return 'This browser has no controller support. Try Chrome or Edge.';
+  if (padBlocked) return 'Controllers are blocked here. Open the game from its website link.';
+  if (!padCount) return 'No controller found yet. Press any button on it (browsers hide controllers until a button is pressed).';
+  return 'Found: ' + padNames.join(' + ') + (padLive ? '  ·  Pressed: ' + padLive : '  ·  Press buttons to test');
+}
+setInterval(() => {
+  for (const id of ['padStat', 'lobPad']) { const el = $(id); if (el && el.offsetParent !== null) el.textContent = (id === 'lobPad' ? '🎮 ' : '') + (id === 'lobPad' && padCount ? 'Controller ready' + (padLive ? ' · ' + padLive : '') : padStatusText()); }
+  const lp = $('lobPad'); if (lp) lp.style.display = (inputMode === 'touch' && !padCount) ? 'none' : '';
+}, 150);
 addEventListener('gamepadconnected', () => { setInput('pad'); if (state !== 'play') showToast('Controller connected'); });
 function showToast(t) {
   let el = $('toast');
