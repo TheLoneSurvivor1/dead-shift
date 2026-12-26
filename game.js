@@ -388,6 +388,34 @@ function buildMap() {
 }
 const roomAt = (x, y) => x < 20 ? (y < 20 ? 'A' : 'C') : (y < 20 ? 'B' : 'D');
 const pass = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH && map[y][x] === 0;
+/* zombies plan their route around solid props (trees, cars, machines), not only walls */
+const pblock = new Uint8Array(MW * MH);
+const passZ = (x, y) => pass(x, y) && !pblock[y * MW + x];
+function buildPropBlock() {
+  pblock.fill(0);
+  const open = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH && (map[y][x] === 0 || map[y][x] === 3); // gates count as open
+  const reach = () => { // tiles reachable from the spawn, gates open, around blocked props
+    const seen = new Uint8Array(MW * MH), q = [(CUR.spawn[1] | 0) * MW + (CUR.spawn[0] | 0)]; seen[q[0]] = 1;
+    while (q.length) { const c = q.pop(), cx = c % MW, cy = c / MW | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy, i = ny * MW + nx; if (open(nx, ny) && !pblock[i] && !seen[i]) { seen[i] = 1; q.push(i); } } }
+    return seen;
+  };
+  const base = reach();
+  for (const p of props) {
+    if (!p.solid || p.solid < 0.3) continue;
+    const tiles = [];
+    for (let y = Math.max(0, (p.y - p.solid - 1) | 0); y <= Math.min(MH - 1, (p.y + p.solid + 1) | 0); y++)
+      for (let x = Math.max(0, (p.x - p.solid - 1) | 0); x <= Math.min(MW - 1, (p.x + p.solid + 1) | 0); x++) {
+        const i = y * MW + x;
+        if (pblock[i] || !open(x, y) || map[y][x] === 3) continue;
+        if ((x === (p.x | 0) && y === (p.y | 0)) || Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < p.solid + 0.2) tiles.push(i);
+      }
+    for (const i of tiles) pblock[i] = 1;
+    const now = reach(); let cut = false;
+    for (let i = 0; i < MW * MH && !cut; i++) if (base[i] && !pblock[i] && !now[i]) cut = true;
+    if (cut) for (const i of tiles) pblock[i] = 0; // never block a passage completely
+  }
+  flowCache.clear();
+}
 function openRooms() {
   const s = new Set(['A']); let ch = true;
   while (ch) { ch = false; for (const d of DOORS) if (d.open) { const [a, b] = d.link; if (s.has(a) && !s.has(b)) { s.add(b); ch = true; } if (s.has(b) && !s.has(a)) { s.add(a); ch = true; } } }
@@ -487,7 +515,7 @@ function newGame() {
   const SOLID = { tree: 0.32, car: 0.75, barrel: 0.3, lamp: 0.18 };
   for (const k of ['tree', 'car', 'barrel', 'lamp']) for (const [x, y] of (CUR.decor[k] || [])) props.push(S(k, x, y, { solid: SOLID[k] }));
   crate = props.find(p => p.t === 'crate'); pedestal = props.find(p => p.t === 'pedestal'); forge = props.find(p => p.t === 'forge');
-  buildLight(); buildMini();
+  buildPropBlock(); buildLight(); buildMini();
   computeFlow(true);
   updatePerksHud(); updateObjective();
   nextRound();
@@ -573,7 +601,7 @@ function getFlow(x, y) {
   if (t >= 0 && t < MW * MH) { f[t] = 0; q[n++] = t; }
   while (h < n) {
     const c = q[h++], cx = c % MW, cy = c / MW | 0, v = f[c] + 1;
-    for (let k = 0; k < 4; k++) { const nx = cx + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0); if (!pass(nx, ny)) continue; const i = ny * MW + nx; if (f[i] < 0) { f[i] = v; q[n++] = i; } }
+    for (let k = 0; k < 4; k++) { const nx = cx + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0); if (!passZ(nx, ny)) continue; const i = ny * MW + nx; if (f[i] < 0) { f[i] = v; q[n++] = i; } }
   }
   if (flowCache.size > 24) flowCache.clear();
   flowCache.set(t, f); return f;
@@ -1083,14 +1111,23 @@ function update(dt) {
     z.ph += dt * z.spd * 5;
     const tgt = nearestTarget(z); if (!tgt) continue;
     const ddx = tgt.x - z.x, ddy = tgt.y - z.y, d = Math.hypot(ddx, ddy);
+    // safety net: a zombie that is stuck, or one of the last few left far away, comes back up near the players
+    z.chk = (z.chk || 0) + dt;
+    if (z.chk >= 1) {
+      const moved = Math.hypot(z.x - (z.lx ?? z.x), z.y - (z.ly ?? z.y)); z.lx = z.x; z.ly = z.y; z.chk = 0;
+      z.stuck = (moved < 0.3 && d > 2 && !z.fuse) ? (z.stuck || 0) + 1 : 0;
+      const last = toSpawn === 0 && zombies.filter(o => !o.dead).length <= 3;
+      z.far = (last && d > 13) ? (z.far || 0) + 1 : 0;
+      if (z.stuck >= 4 || z.far >= 8) { const sp = spawnPoint(6, 11); if (sp) { z.x = sp[0]; z.y = sp[1]; z.stuck = z.far = 0; z.lx = z.x; z.ly = z.y; if (z.type === 'hound') sparkle(z.x, z.y, 0.3, '#ff7a00', 18, 3); else { z.rise = 0; mounds.push({ x: z.x, y: z.y, t: 8 }); playAt('dig', z.x, z.y, 0.9); } continue; } }
+    }
     let tx = tgt.x, ty = tgt.y;
     const zt = (z.y | 0) * MW + (z.x | 0), flow = getFlow(tgt.x, tgt.y), ftile = (tgt.y | 0) * MW + (tgt.x | 0);
     if (d > 1.2 && zt !== ftile) {
       const cx = z.x | 0, cy = z.y | 0; let best = flow[zt], bx = cx, by = cy;
       for (let oy2 = -1; oy2 <= 1; oy2++) for (let ox2 = -1; ox2 <= 1; ox2++) {
         if (!ox2 && !oy2) continue;
-        const nx = cx + ox2, ny = cy + oy2; if (!pass(nx, ny)) continue;
-        if (ox2 && oy2 && (!pass(cx + ox2, cy) || !pass(cx, cy + oy2))) continue;
+        const nx = cx + ox2, ny = cy + oy2; if (!passZ(nx, ny)) continue;
+        if (ox2 && oy2 && (!passZ(cx + ox2, cy) || !passZ(cx, cy + oy2))) continue;
         const v = flow[ny * MW + nx]; if (v >= 0 && (best < 0 || v < best)) { best = v; bx = nx; by = ny; }
       }
       tx = bx + 0.5; ty = by + 0.5;
@@ -2170,5 +2207,5 @@ Promise.all([...IMG_NAMES.map(loadImg), ...SKIN_IMGS.map(loadImg), ...ZFRAMES.ma
 });
 
 window.__ds = { get P() { return P; }, get zombies() { return zombies; }, get state() { return state; }, get round() { return round; }, props: () => props, get doors() { return DOORS; }, doUse, startGame, setFiring: v => firing = v, give: id => giveGun(id), slide: () => slideReq = true, knife: () => knifeReq = true, get power() { return power; }, setPower: () => { power = true; buildLight(); }, nextRound: () => { zombies = []; toSpawn = 0; round = 4; nextRound(); }, move: (x, y) => { moveX = x; moveY = y; }, hurtMe: n => hurt(n), get net() { return NET; }, msg: (m, from) => onMsg(m, from), snap: () => snapshot(), get map() { return CUR.id; }, get cg() { return CG; },
-  t: { crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
+  t: { buildPropBlock, get pblock() { return pblock; }, crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
 })();
