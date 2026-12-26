@@ -439,7 +439,8 @@ const PERKS = {
 /* ---------- state ---------- */
 let state = 'title';
 let W = 400, H = 240, K = 0.66, zbuf = new Float32Array(W), horizon = 120, floorImg = null, floorBuf = null;
-const P = { x: 11.5, y: 11.5, a: -Math.PI / 2, cz: CZ, hp: 100, maxHp: 100, lastHurt: -9, points: 500, guns: [], cur: 0, cd: 0, reloading: 0, recoil: 0, flash: 0, bob: 0, perks: {}, kills: 0, swap: 0, stam: 4, sprint: false, slideT: 0, slideCd: 0, sdx: 0, sdy: 0, sspd: 0, knifeCd: 0, knifeT: 0, stepAcc: 0, winded: false };
+const BASE_HP = 180; // a walker hits for 34: you survive 5 hits and go down on the 6th (Iron Gut doubles it)
+const P = { x: 11.5, y: 11.5, a: -Math.PI / 2, cz: CZ, hp: BASE_HP, maxHp: BASE_HP, lastHurt: -9, points: 500, guns: [], cur: 0, cd: 0, reloading: 0, recoil: 0, flash: 0, bob: 0, perks: {}, kills: 0, swap: 0, stam: 4, sprint: false, slideT: 0, slideCd: 0, sdx: 0, sdy: 0, sspd: 0, knifeCd: 0, knifeT: 0, stepAcc: 0, winded: false };
 const STAM = 4, PITCH_MAX = 0.42; // P.pitch moves the horizon by this share of the screen height (up/down look)
 let zombies = [], props = [], drops = [], parts = [], beams = [], mounds = [];
 let round = 0, toSpawn = 0, spawnT = 0, breakT = 0, houndRound = false, power = false, gensOn = 0, skullsShot = 0, eggDone = false, zapperClaimed = false;
@@ -466,7 +467,7 @@ function resize() {
 /* ---------- world setup ---------- */
 function newGame() {
   power = false; buildMap(); P.pitch = 0; P.ads = 0; P.kick = 0; adsIn = false; $('bAim').classList.remove('on');
-  Object.assign(P, { x: CUR.spawn[0], y: CUR.spawn[1], a: -Math.PI / 2, cz: CZ, hp: 100, maxHp: 100, lastHurt: -9, points: 500, cur: 0, cd: 0, reloading: 0, recoil: 0, flash: 0, perks: {}, kills: 0, swap: 0, stam: STAM, sprint: false, slideT: 0, slideCd: 0, knifeCd: 0, knifeT: 0, winded: false });
+  Object.assign(P, { x: CUR.spawn[0], y: CUR.spawn[1], a: -Math.PI / 2, cz: CZ, hp: BASE_HP, maxHp: BASE_HP, lastHurt: -9, points: 500, cur: 0, cd: 0, reloading: 0, recoil: 0, flash: 0, perks: {}, kills: 0, swap: 0, stam: STAM, sprint: false, slideT: 0, slideCd: 0, knifeCd: 0, knifeT: 0, winded: false });
   P.guns = [{ id: 'pistol', mag: WEAP.pistol.mag, res: WEAP.pistol.res, up: false }];
   zombies = []; drops = []; parts = []; beams = []; mounds = [];
   round = 0; gensOn = 0; skullsShot = 0; eggDone = false; zapperClaimed = false; insta = 0; dbl = 0; time = 0; white = 0;
@@ -882,7 +883,7 @@ function doUse() {
       if (k.power && !power) { play('empty', 0.5); return; }
       if (!pay(k.cost)) return;
       P.perks[u.p.perk] = true; play('drink', 0.9);
-      if (u.p.perk === 'iron') { P.maxHp = 200; P.hp = 200; }
+      if (u.p.perk === 'iron') { P.maxHp = BASE_HP * 2; P.hp = P.maxHp; }
       updatePerksHud(); showMsg(k.name.toUpperCase(), k.desc, 2);
       break;
     }
@@ -1793,7 +1794,7 @@ function getRevived() {
   P.down = false; P.hp = Math.round(P.maxHp * 0.5); P.lastHurt = time; showMsg('REVIVED', 'Back in the fight.', 1.8); play('drink', 0.6, 1.3);
 }
 function respawn() {
-  P.down = false; P.dead = false; P.hp = 100; P.maxHp = 100; P.perks = {}; updatePerksHud();
+  P.down = false; P.dead = false; P.hp = BASE_HP; P.maxHp = BASE_HP; P.perks = {}; updatePerksHud();
   const mate = Object.values(NET.players).find(m => !m.down && !m.dead);
   if (mate) { P.x = mate.x; P.y = mate.y; } else { P.x = CUR.spawn[0]; P.y = CUR.spawn[1]; }
   showMsg('BACK IN', 'You respawned for the new round.', 2);
