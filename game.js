@@ -629,8 +629,9 @@ function tryMove(e, dx, dy, r) {
   if (freeAt(e.x + dx, e.y, r)) e.x += dx;
   if (freeAt(e.x, e.y + dy, r)) e.y += dy;
 }
-function pushFromProps(e, r) {
+function pushFromProps(e, r, zed) {
   for (const p of props) if (p.solid) {
+    if (zed && (p.t === 'tree' || e.ghost > 0)) continue; // zombies path around trees but can never get caught on a trunk; a zombie that stops making progress squeezes past any prop
     const ox = e.x - p.x, oy = e.y - p.y, d = Math.hypot(ox, oy), min = p.solid + r;
     if (d < min && d > 0.001) tryMove(e, ox / d * (min - d), oy / d * (min - d), r * 0.9);
   }
@@ -1133,7 +1134,12 @@ function update(dt) {
       z.stuck = (moved < 0.3 && d > 2 && !z.fuse) ? (z.stuck || 0) + 1 : 0;
       const last = toSpawn === 0 && zombies.filter(o => !o.dead).length <= 3;
       z.far = (last && d > 13) ? (z.far || 0) + 1 : 0;
-      if (z.stuck >= 4 || z.far >= 8) { const sp = spawnPoint(6, 11); if (sp) { z.x = sp[0]; z.y = sp[1]; z.stuck = z.far = 0; z.lx = z.x; z.ly = z.y; if (z.type === 'hound') sparkle(z.x, z.y, 0.3, '#ff7a00', 18, 3); else { z.rise = 0; mounds.push({ x: z.x, y: z.y, t: 8 }); playAt('dig', z.x, z.y, 0.9); } continue; } }
+      // progress check over 3 s: jittering in a crowd against a prop counts as stuck too
+      if (z.ax === undefined) { z.ax = z.x; z.ay = z.y; z.at = 0; }
+      z.at++;
+      if (z.ghost > 0) z.ghost--;
+      if (z.at >= 3) { const net = Math.hypot(z.x - z.ax, z.y - z.ay); z.slow = (net < 1.2 && d > 2 && !z.fuse) ? (z.slow || 0) + 1 : 0; if (z.slow) z.ghost = 3; z.ax = z.x; z.ay = z.y; z.at = 0; }
+      if (z.stuck >= 4 || z.far >= 8 || z.slow >= 3) { z.slow = 0; const sp = spawnPoint(6, 11); if (sp) { z.x = sp[0]; z.y = sp[1]; z.stuck = z.far = 0; z.lx = z.x; z.ly = z.y; z.ax = undefined; if (z.type === 'hound') sparkle(z.x, z.y, 0.3, '#ff7a00', 18, 3); else { z.rise = 0; mounds.push({ x: z.x, y: z.y, t: 8 }); playAt('dig', z.x, z.y, 0.9); } continue; } }
     }
     let tx = tgt.x, ty = tgt.y;
     const zt = (z.y | 0) * MW + (z.x | 0), flow = getFlow(tgt.x, tgt.y), ftile = (tgt.y | 0) * MW + (tgt.x | 0);
@@ -1155,7 +1161,7 @@ function update(dt) {
       if (od < min && od > 0.001) { mx += ox3 / od * (min - od) * 4; my += oy3 / od * (min - od) * 4; }
     }
     const zs = z.spd * (storm ? 0.85 : 1) * (z.fuse ? 0.4 : 1);
-    if (d > 0.62) { tryMove(z, mx * zs * dt, my * zs * dt, 0.22); pushFromProps(z, z.r * 0.8); }
+    if (d > 0.62) { tryMove(z, mx * zs * dt, my * zs * dt, 0.22); pushFromProps(z, z.r * 0.8, true); }
     if (z.type === 'bloater') { // waddles up and bursts
       if (!z.fuse && d < 1.15) { z.fuse = 0.75; playAt('groan2', z.x, z.y, 0.9, 0.6); }
       if (z.fuse) { z.fuse -= dt; z.flashT = Math.sin(time * 40) > 0 ? 0.05 : 0; z.atkA = 0.2; if (z.fuse <= 0) { z.hp = 0; z.dead = 0.001; blood(z, 16); explode(z.x, z.y, 2.3, z.maxHp * 0.6, 55); } }
@@ -2225,5 +2231,5 @@ Promise.all([...IMG_NAMES.map(loadImg), ...SKIN_IMGS.map(loadImg), ...ZFRAMES.ma
 });
 
 window.__ds = { get P() { return P; }, get zombies() { return zombies; }, get state() { return state; }, get round() { return round; }, props: () => props, get doors() { return DOORS; }, doUse, startGame, setFiring: v => firing = v, give: id => giveGun(id), slide: () => slideReq = true, knife: () => knifeReq = true, get power() { return power; }, setPower: () => { power = true; buildLight(); }, nextRound: () => { zombies = []; toSpawn = 0; round = 4; nextRound(); }, move: (x, y) => { moveX = x; moveY = y; }, hurtMe: n => hurt(n), get net() { return NET; }, msg: (m, from) => onMsg(m, from), snap: () => snapshot(), get map() { return CUR.id; }, get cg() { return CG; },
-  t: { get menuOn() { return !!menuSrc; }, buildPropBlock, get pblock() { return pblock; }, crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
+  t: { openDoor, pass, get menuOn() { return !!menuSrc; }, buildPropBlock, get pblock() { return pblock; }, crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
 })();
