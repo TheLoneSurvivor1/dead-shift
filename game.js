@@ -64,12 +64,21 @@ const IMG_NAMES = ['z_walker','z_runner','z_brute','z_hound','g_pistol','g_shotg
   'p_generator','p_skull','p_crate','p_vending','p_forge','p_tree','p_car','p_lamp','p_barrel'];
 const SKIN_IMGS = ['g_pistol_gold','g_smg_neon'];
 const MATE = ['mate_0','mate_1','mate_2','mate_3'];
+// player characters: each has 4 frames (standing, walking, shooting, down) in assets/img
+const CHARS = [
+  { id: 'foreman', name: 'Foreman', sub: 'Night shift crew', img: 'mate' },
+  { id: 'medic', name: 'Medic', sub: 'Paramedic', img: 'char_medic' },
+  { id: 'mechanic', name: 'Mechanic', sub: 'Garage crew', img: 'char_mechanic' },
+  { id: 'ranger', name: 'Ranger', sub: 'Wilderness ranger', img: 'char_ranger' },
+  { id: 'trucker', name: 'Trucker', sub: 'Long-haul driver', img: 'char_trucker' }
+];
+const CHAR_IMGS = []; for (const c of CHARS) if (c.img !== 'mate') for (let i = 0; i < 4; i++) CHAR_IMGS.push(c.img + '_' + i);
 const ZFRAMES = []; for (const t of ['walker','runner','brute','hound']) for (let i = 0; i < 4; i++) ZFRAMES.push('z_' + t + '_' + i);
 const SND_NAMES = ['pistol','shotgun','smg','zapper','reload','empty','groan1','groan2','brute','zdeath','hit','hurt','buy','door',
   'generator','power','round','egg','crate','drink','gameover','step','slide','dig','hound','houndround','forge','breath','night','knife'];
 const IMG = {}, SND_RAW = {}, SND = {};
 let loadedCount = 0;
-const totalAssets = IMG_NAMES.length + SKIN_IMGS.length + ZFRAMES.length + MATE.length + SND_NAMES.length;
+const totalAssets = IMG_NAMES.length + SKIN_IMGS.length + ZFRAMES.length + MATE.length + CHAR_IMGS.length + SND_NAMES.length;
 function tick() { loadedCount++; const pc = Math.round(loadedCount / totalAssets * 100); $('load').textContent = 'Loading ' + pc + '%'; $('loadBar').style.width = pc + '%'; }
 function loadImg(n) {
   return new Promise(res => {
@@ -195,35 +204,15 @@ function buildArt() {
   ART.drops = { max: dropIcon('AMMO', '#e3261b'), insta: dropIcon('KILL', '#7a1fd6'), dbl: dropIcon('x2', '#ffd21a'), nuke: dropIcon('BOOM', '#ff7a00') };
 }
 
-/* ---------- characters (colour variants of the survivor art: vest and gear recoloured, skin kept) ---------- */
-const CHARS = [
-  { id: 'foreman', name: 'Foreman', sub: 'Night shift crew' },
-  { id: 'frost', name: 'Frost', sub: 'Polar station crew', hue: 0.53, sat: 0.85 },
-  { id: 'toxic', name: 'Toxic', sub: 'Cleanup crew', hue: 0.25, sat: 0.8 },
-  { id: 'crimson', name: 'Crimson', sub: 'Rescue crew', hue: 0.92 },
-  { id: 'ghost', name: 'Ghost', sub: 'Orbital crew', sat: 0.06, val: 0.95 }
-];
+/* ---------- characters: each has 4 frames (standing, walking, shooting, down) in assets/img ---------- */
 const charDef = id => CHARS.find(c => c.id === id) || CHARS[0];
-function recolorChar(src, c) {
-  if (!c.hue && c.sat === undefined) return src;
-  return perm(src, (p, i) => {
-    if (p[i + 3] < 10) return;
-    const r = p[i] / 255, g = p[i + 1] / 255, b = p[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-    if (!mx || d / mx < 0.85 || mx < 0.4 || mx > 0.97) return;
-    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; if (h < 0) h += 1;
-    if (h > 0.095) return; // orange vest only: skin, yellow helmet lamp and muzzle flash keep their colour
-    h = (h + (c.hue || 0)) % 1; const sv = Math.min(1, d / mx * (c.sat === undefined ? 1 : c.sat)), v = Math.min(1, mx * (c.val || 1));
-    const f = (n) => { const k = (n + h * 6) % 6; return v - v * sv * Math.max(0, Math.min(k, 4 - k, 1)); };
-    p[i] = f(5) * 255; p[i + 1] = f(3) * 255; p[i + 2] = f(1) * 255;
-  });
-}
 function charFrames(id) { // shaded frames for drawing a teammate in the world
   if (!ART.mate) return null;
-  if (!ART.mateC[id]) ART.mateC[id] = MATE.map(n => shadeSet(recolorChar(IMG[n], charDef(id)), 8, 0.9));
-  return ART.mateC[id];
+  const c = charDef(id);
+  if (!ART.mateC[c.id]) { const fr = [0, 1, 2, 3].map(i => IMG[c.img + '_' + i]); ART.mateC[c.id] = fr.every(Boolean) ? fr.map(f => shadeSet(f, 8, 0.9)) : ART.mate; }
+  return ART.mateC[c.id];
 }
-const charCache = {};
-function charImg(id) { return charCache[id] || (charCache[id] = IMG.mate_0 ? recolorChar(IMG.mate_0, charDef(id)) : null); }
+function charImg(id) { const c = charDef(id); return IMG[c.img + '_0'] || IMG.mate_0 || null; }
 let charChoice = null;
 function pickedChar() { const c = charChoice || store.get('char', 'foreman'); return CHARS.some(x => x.id === c) ? c : 'foreman'; }
 
@@ -2031,7 +2020,7 @@ function showToast(t) {
 /* ---------- boot ---------- */
 if (inputMode === 'touch') document.body.classList.add('touch');
 resize(); showBest(); applySet(); applyLayout(LAYOUT);
-Promise.all([...IMG_NAMES.map(loadImg), ...SKIN_IMGS.map(loadImg), ...ZFRAMES.map(loadImg), ...MATE.map(loadImg), ...SND_NAMES.map(loadSnd)]).then(() => {
+Promise.all([...IMG_NAMES.map(loadImg), ...SKIN_IMGS.map(loadImg), ...ZFRAMES.map(loadImg), ...MATE.map(loadImg), ...CHAR_IMGS.map(loadImg), ...SND_NAMES.map(loadSnd)]).then(() => {
   buildArt();
   $('loading').classList.add('done'); $('bPlay').disabled = false; cgLoaded();
   CG.ready.then(() => { if (CG.inviteCode && coopSupported()) { $('bPlay').click(); showRoom('join'); $('joinCode').value = CG.inviteCode; joinRoom(); } });
