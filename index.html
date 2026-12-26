@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Dead Shift</title>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
 <meta name="claude:search" content="Dead Shift is a first-person round-based zombies shooter in a retro raycaster style with cel-shaded comic art, set in an open night-time town. You sprint, slide and knife through animated zombies that claw out of the ground, buy guns and perks, restore power, upgrade weapons at the Forge and hunt hidden skulls for a wonder weapon. It opens in a 3D garage lobby with weapon skins, settings and a drag-to-move touch control editor. Similar to Call of Duty Zombies and Wolfenstein-era boomer shooters.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -20,6 +21,7 @@ button:focus-visible{outline:2px solid var(--t);outline-offset:3px}
 .pf{outline:2px solid var(--t)!important;outline-offset:3px;box-shadow:0 0 0 6px rgba(127,240,224,.18)!important}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;padding:8px 16px;font-weight:700;letter-spacing:.06em;transition:opacity .4s;opacity:0;pointer-events:none}
 body.pad #touch{display:none!important}
+body.cg #bFull,body.cg #bExit{display:none!important}
 </style>
 </head>
 <body>
@@ -273,9 +275,9 @@ body.editing #edBar{display:flex}
 </style>
 <div class="scr" id="help"><div class="panel">
   <div class="head"><h2 class="t">How to play</h2></div>
-  <b>Phone</b><ul><li>Left side: drag to move. Push the stick all the way forward to sprint. Right side: drag to look.</li><li>Fire (hold), Slide, Knife, Reload, Swap. Use appears near gates, guns and machines. Move any button in Controls.</li></ul>
-  <b>Controller</b><ul><li>Left stick move (push fully forward or click L3 to sprint), right stick look, RT fire.</li><li>B or LB slide · RB or R3 knife · X use (or reload) · LT reload · Y swap · Menu pause.</li><li>In menus: D-pad or stick to move, A to select, B to go back, Menu to play.</li></ul>
-  <b>Desktop</b><ul><li>Click to lock the mouse. WASD to move, mouse to look, left click to shoot.</li><li>Shift sprint · C or Ctrl slide · V or right click knife · R reload · E use · Q swap · Esc pause.</li></ul>
+  <b>Phone</b><ul><li>Left side: drag to move. Push the stick all the way forward to sprint. Right side: drag to look around and up or down.</li><li>Fire (hold), Slide, Knife, Reload, Swap. Use appears near gates, guns and machines. Move any button in Controls.</li></ul>
+  <b>Controller</b><ul><li>Left stick move (push fully forward or click L3 to sprint), right stick look (up and down too), RT fire.</li><li>B or LB slide · RB or R3 knife · X use (or reload) · LT reload · Y swap · Menu pause.</li><li>In menus: D-pad or stick to move, A to select, B to go back, Menu to play.</li></ul>
+  <b>Desktop</b><ul><li>Click to lock the mouse. WASD to move, mouse to look (up and down too), left click to shoot.</li><li>Shift sprint · C or Ctrl slide · V or right click knife · R reload · E use · Q swap · P or Esc pause.</li></ul>
   <b>The shift</b><ul><li>Zombies claw out of the ground every round. Every 5th round the hounds come.</li><li>Hits and kills earn points (knife kills pay more). Spend them on gates, wall guns, the mystery crate, perks and the Forge.</li><li>Find and start three generators to bring the power back. Power lights the streets, wakes the perk machines and the Forge… and something else.</li><li>Every shift pays out coins for skins in the Armory.</li></ul>
   <button class="btn pri" data-back>Got it</button>
 </div></div>
@@ -296,12 +298,19 @@ body.editing #edBar{display:flex}
 .roomlist li{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.05);font-weight:700}
 #joinCode{text-transform:uppercase;font-size:32px;letter-spacing:.3em;text-align:center}
 .status{color:var(--mut);min-height:1.4em;margin:6px 0}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 0}
+.maps button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);min-height:52px}
+.maps button b{font-weight:800;font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+.maps button span{font-size:13px;color:var(--mut)}
+.maps button.on{border-color:var(--y);background:rgba(255,198,41,.14);box-shadow:0 0 0 1px var(--y) inset}
 @media (max-width:640px){.modes{grid-template-columns:1fr}}
 </style>
 <div class="scr" id="coop"><div class="panel">
   <div id="coopPick">
     <div class="head"><h2 class="t">Play</h2></div>
     <label class="field">Your callsign <input id="callsign" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div class="field" style="margin-top:10px">Map</div>
+    <div class="maps" id="mapPick"></div>
     <div class="modes">
       <button class="mode pri" id="bSolo"><b>Solo</b><span>Just you and the horde.</span></button>
       <button class="mode" id="bHost"><b>Host co-op</b><span>Make a room code for up to 3 friends.</span></button>
@@ -313,15 +322,17 @@ body.editing #edBar{display:flex}
   <div id="coopHost" style="display:none">
     <div class="head"><h2 class="t">Your room</h2></div>
     <div class="code" id="roomCode">----</div>
+    <p class="status" id="roomMap"></p>
     <p class="status" id="roomStatus"></p>
     <ul class="roomlist" id="roomList"></ul>
-    <div class="row" style="justify-content:flex-start"><button class="btn pri" id="bRoomStart">Start game</button><button class="btn" data-leave>Leave</button></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn pri" id="bRoomStart">Start game</button><button class="btn" id="bInvite" style="display:none">Copy invite link</button><button class="btn" data-leave>Leave</button></div>
   </div>
   <div id="coopJoin" style="display:none">
     <div class="head"><h2 class="t">Join a room</h2></div>
     <label class="field">Room code <input id="joinCode" maxlength="4" autocomplete="off" spellcheck="false" inputmode="text"></label>
     <div class="row" style="justify-content:flex-start;margin-top:10px"><button class="btn pri" id="bJoinGo">Join</button><button class="btn" data-leave>Back</button></div>
     <p class="status" id="roomStatus2"></p>
+    <p class="status" id="roomMap2"></p>
     <ul class="roomlist" id="roomList2"></ul>
   </div>
 </div></div>
@@ -348,6 +359,7 @@ body.editing #edBar{display:flex}
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
+<script src="maps.js"></script>
 <script src="game.js"></script>
 <script src="lobby3d.js"></script>
 </body>
