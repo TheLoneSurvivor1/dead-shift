@@ -51,6 +51,7 @@ body.touch #round{font-size:40px;bottom:auto;top:calc(max(10px,env(safe-area-ins
 #cross.ring::before{left:0;top:0;width:14px;height:14px;border-radius:50%;background:none;border:2px solid var(--cc)}
 #cross.ring::after{left:7px;top:7px;width:4px;height:4px;border-radius:50%}
 #cross.hit::before,#cross.hit::after{background:var(--r);border-color:var(--r)}
+#cross.head::before,#cross.head::after{background:#ffd21a;border-color:#ffd21a;box-shadow:0 0 6px #ffd21a}
 #hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(170,0,0,.75) 100%);opacity:0}
 #buffs{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;font-weight:800;font-size:15px;color:var(--t);letter-spacing:.05em}
 #mini{position:absolute;left:var(--pad);top:calc(max(10px,env(safe-area-inset-top)) + 58px);width:104px;height:104px;border:1px solid var(--line);border-radius:12px;background:#0b0b0e;image-rendering:pixelated;opacity:.88}
@@ -97,6 +98,8 @@ body.pad #hudPause span::after{content:" / Menu"}
 #bSlide{right:calc(var(--sr) + 116px);bottom:calc(var(--sb) + 28px);width:62px;height:62px}
 #bRel{right:calc(var(--sr) + 112px);bottom:calc(var(--sb) + 104px);width:54px;height:54px}
 #bKnife{right:calc(var(--sr) + 22px);bottom:calc(var(--sb) + 160px);width:56px;height:56px}
+#bAim{right:calc(var(--sr) + 24px);bottom:calc(var(--sb) + 226px);width:52px;height:52px}
+#bAim.on{background:rgba(127,240,224,.35);border-color:var(--t)}
 #bSwap{right:calc(var(--sr) + 90px);bottom:calc(var(--sb) + 174px);width:50px;height:50px}
 #bSprint{right:calc(var(--sr) + 194px);bottom:calc(var(--sb) + 22px);width:56px;height:56px;display:none}
 #bSprint.on{background:rgba(127,240,224,.35);border-color:var(--t)}
@@ -112,6 +115,7 @@ body.pad #hudPause span::after{content:" / Menu"}
   <div class="tb" id="bFire" data-n="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.5" fill="#fff"/></svg></div>
   <div class="tb" id="bRel" data-n="Reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span>Reload</span></div>
   <div class="tb" id="bSwap" data-n="Swap"><svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></div>
+  <div class="tb" id="bAim" data-n="Aim"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Aim</span></div>
   <div class="tb" id="bKnife" data-n="Knife"><svg viewBox="0 0 24 24"><path d="M4 20l5-5M9 15l2 2M11 17L21 4l-1-1L7 13z"/></svg><span>Knife</span></div>
   <div class="tb" id="bSlide" data-n="Slide"><svg viewBox="0 0 24 24"><circle cx="15" cy="5" r="2"/><path d="M13 9l-4 4 4 2-2 4M9 13l-5 1M3 21h18"/></svg><span>Slide</span></div>
   <div class="tb" id="bSprint" data-n="Sprint"><svg viewBox="0 0 24 24"><path d="M6 13l6-6 6 6M6 19l6-6 6 6"/></svg><span>Sprint</span></div>
@@ -278,10 +282,10 @@ body.editing #edBar{display:flex}
 </style>
 <div class="scr" id="help"><div class="panel">
   <div class="head"><h2 class="t">How to play</h2></div>
-  <b>Phone</b><ul><li>Left side: drag to move. Push the stick all the way forward to sprint. Right side: drag to look around and up or down.</li><li>Fire (hold), Slide, Knife, Reload, Swap. Use appears near gates, guns and machines. Move any button in Controls.</li></ul>
-  <b>Controller</b><ul><li>Left stick move (push fully forward or click L3 to sprint), right stick look (up and down too), RT fire.</li><li>B or LB slide · RB or R3 knife · X use (or reload) · LT reload · Y swap · Menu pause.</li><li>In menus: D-pad or stick to move, A to select, B to go back, Menu to play.</li></ul>
-  <b>Desktop</b><ul><li>Click to lock the mouse. WASD to move, mouse to look (up and down too), left click to shoot.</li><li>Shift sprint · C or Ctrl slide · V or right click knife · R reload · E use · Q swap · P or Esc pause.</li></ul>
-  <b>The shift</b><ul><li>Zombies claw out of the ground every round. Every 5th round the hounds come.</li><li>Hits and kills earn points (knife kills pay more). Spend them on gates, wall guns, the mystery crate, perks and the Forge.</li><li>Find and start three generators to bring the power back. Power lights the streets, wakes the perk machines and the Forge… and something else.</li><li>Every shift pays out coins for skins in the Armory.</li></ul>
+  <b>Phone</b><ul><li>Left side: drag to move. Push the stick all the way forward to sprint. Right side: drag to look around and up or down.</li><li>Fire (hold), Aim (tap to zoom in, tap again to stop), Slide, Knife, Reload, Swap. Use appears near gates, guns and machines. Move any button in Controls.</li></ul>
+  <b>Controller</b><ul><li>Left stick move (push fully forward or click L3 to sprint), right stick look (up and down too), RT fire, LT (hold) aim down sights.</li><li>B or LB slide · RB or R3 knife · X use (or reload) · Y swap · Menu pause.</li><li>In menus: D-pad or stick to move, A to select, B to go back, Menu to play.</li></ul>
+  <b>Desktop</b><ul><li>Click to lock the mouse. WASD to move, mouse to look (up and down too), left click to shoot, hold right click to aim down sights.</li><li>Shift sprint · C or Ctrl slide · V or middle click knife · R reload · E use · Q swap · P or Esc pause.</li></ul>
+  <b>The shift</b><ul><li>Zombies claw out of the ground every round. Every 5th round the hounds come. From round 10, Bloaters waddle in: they burst when they reach you, so pop them from a distance, ideally inside a crowd.</li><li>Hits and kills earn points (knife kills and headshot kills pay more). Aim for the head: it does double damage, and the Longshot triples it. Spend them on gates, wall guns, the mystery crate (8 guns can come out of it), perks, each map's trap and the Forge.</li><li>Every map has its own gates, its own trap (fire barrels, a steam vent or an airlock purge) and its own way to wake the three skulls.</li><li>Find and start three generators to bring the power back. Power lights the streets, wakes the perk machines and the Forge… and something else.</li><li>Every shift pays out coins for skins in the Armory.</li></ul>
   <button class="btn pri" data-back>Got it</button>
 </div></div>
 
