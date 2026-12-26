@@ -36,22 +36,9 @@ right.position.set(10, 4.5, 2); right.rotation.y = -Math.PI / 2; S.add(right);
 const door = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), std(tex('w_door.png')));
 door.position.set(1.4, 2.1, -6.45); S.add(door);
 
-// turntable
+// the menu shows the garage and the horde only (no gun on display)
 const TX = 1.3;
-const table = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.5, 0.28, 64), new THREE.MeshStandardMaterial({ color: 0x1d1d25, metalness: 0.7, roughness: 0.35 }));
-table.position.set(TX, 0.14, 0); S.add(table);
-const ring = new THREE.Mesh(new THREE.TorusGeometry(1.37, 0.025, 8, 96), new THREE.MeshBasicMaterial({ color: 0xffc629 }));
-ring.rotation.x = Math.PI / 2; ring.position.set(TX, 0.29, 0); S.add(ring);
-const glowC = document.createElement('canvas'); glowC.width = glowC.height = 128;
-{ const g = glowC.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,198,41,.55)'); gr.addColorStop(1, 'rgba(255,198,41,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
-const glow = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glowC), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-glow.rotation.x = -Math.PI / 2; glow.position.set(TX, 0.01, 0); S.add(glow);
-
-// the equipped gun, drawn by the game onto #stageGun
-const gunCanvas = document.getElementById('stageGun');
-const gunTex = new THREE.CanvasTexture(gunCanvas); gunTex.encoding = THREE.sRGBEncoding; gunTex.anisotropy = aniso;
-const gun = new THREE.Mesh(new THREE.PlaneGeometry(1.9 * gunCanvas.width / gunCanvas.height, 1.9), new THREE.MeshBasicMaterial({ map: gunTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
-gun.position.set(TX, 1.35, 0); S.add(gun);
+const focus = new THREE.Object3D(); focus.position.set(TX, 0, 0); S.add(focus);
 
 // sprites
 function sprite(name, h, x, z, tint) {
@@ -84,7 +71,7 @@ const zombies = zTypes.map((t, i) => {
 // lights
 S.add(new THREE.HemisphereLight(0x3a4170, 0x16120e, 0.65));
 const spot = new THREE.SpotLight(0xffdcae, 3.2, 22, 0.42, 0.55, 1.2);
-spot.position.set(TX, 7.5, 3); spot.target = table; S.add(spot);
+spot.position.set(TX, 7.5, 3); spot.target = focus; S.add(spot);
 const red = new THREE.PointLight(0xff3b2f, 2.4, 9, 1.6); red.position.set(-2.8, 3.4, -5.6); S.add(red);
 const purple = new THREE.PointLight(0xb14bff, 2.2, 7, 1.6); purple.position.set(6.2, 1.9, -0.8); S.add(purple);
 const warm = new THREE.PointLight(0xffc070, 1.6, 8, 1.6); warm.position.set(-2.6, 4, -4.6); S.add(warm);
@@ -113,9 +100,6 @@ function frame(now) {
   if (w !== w0 || h !== h0) { w0 = w; h0 = h; R.setSize(w, h, false); C.aspect = w / h; C.fov = w / h < 1.4 ? 58 : 48; C.updateProjectionMatrix(); }
   C.position.set(0.4 + Math.sin(t * 0.18) * 0.35 + px * 0.5, 1.75 + py * 0.25, 5.8 + Math.cos(t * 0.15) * 0.25);
   C.lookAt(look);
-  gun.rotation.y = Math.sin(t * 0.7) * 0.55;
-  gun.position.y = 1.35 + Math.sin(t * 1.4) * 0.05;
-  table.rotation.y += dt * 0.3;
   red.intensity = 2.4 * (Math.random() < 0.03 ? 0.2 : 1);
   for (const z of zombies) {
     z.x += z.v * dt; z.t += dt;
@@ -129,5 +113,5 @@ function frame(now) {
   R.render(S, C);
 }
 requestAnimationFrame(frame);
-window.__lobby3d = { refreshGun() { gunTex.needsUpdate = true; } };
+window.__lobby3d = { refreshGun() {} };
 })();
