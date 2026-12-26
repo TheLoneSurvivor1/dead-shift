@@ -2027,6 +2027,7 @@ function getPads() {
 /* Normalise any pad to the standard layout: 17 buttons (Xbox order) + 4 axes (LX, LY, RX, RY).
    Handhelds like the Legion Go can show up as several devices, or with a non-standard mapping
    (D-input), so every connected pad is read and merged. */
+const XPAD = new Map(); // pad -> which trigger axes have shown their -1 resting value
 function readPad(g) {
   const bv = i => { const b = g.buttons[i]; return b ? (typeof b === 'object' ? (b.pressed ? Math.max(b.value, 1) : b.value) : b) : 0; };
   const b = new Array(17).fill(0), a = [0, 0, 0, 0], A = g.axes || [];
@@ -2034,14 +2035,22 @@ function readPad(g) {
     for (let i = 0; i < 17; i++) b[i] = bv(i);
     for (let i = 0; i < 4; i++) a[i] = A[i] || 0;
   } else {
-    for (let i = 0; i < 12; i++) b[i] = bv(i);
     a[0] = A[0] || 0; a[1] = A[1] || 0;
-    if (A.length >= 6 && (A[2] || 0) < -0.5 && (A[5] || 0) < -0.5) {
-      // xpad-style: LX LY LT RX RY RT (+ D-pad on 6/7)
+    // xpad-style pads (the Legion Go on Linux/SteamOS, Firefox): 11 buttons, axes LX LY LT RX RY RT + D-pad.
+    // Remember the layout once seen, so pressing a trigger can't flip the pad into the other layout mid-game.
+    const key = g.index + '|' + g.id;
+    if (!XPAD.has(key) && ((g.buttons.length === 11 && A.length === 8) || (A.length >= 6 && (A[2] || 0) < -0.5 && (A[5] || 0) < -0.5))) XPAD.set(key, {});
+    const xp = XPAD.get(key);
+    if (xp) {
+      for (let i = 0; i < 6; i++) b[i] = bv(i);                // A B X Y LB RB
+      b[8] = bv(6); b[9] = bv(7); b[16] = bv(8); b[10] = bv(9); b[11] = bv(10); // View, Menu, Home, L3, R3
       a[2] = A[3] || 0; a[3] = A[4] || 0;
-      b[6] = Math.max(b[6], ((A[2] || -1) + 1) / 2); b[7] = Math.max(b[7], ((A[5] || -1) + 1) / 2);
+      // triggers rest at -1, but some browsers report 0 until the trigger is first touched
+      const trig = i => { const v = A[i] || 0; if (v < -0.5) xp[i] = true; return xp[i] ? Math.max(0, Math.min(1, (v + 1) / 2)) : Math.max(0, v); };
+      b[6] = trig(2); b[7] = trig(5);
       if (A.length >= 8) { b[14] = A[6] < -0.5 ? 1 : 0; b[15] = A[6] > 0.5 ? 1 : 0; b[12] = A[7] < -0.5 ? 1 : 0; b[13] = A[7] > 0.5 ? 1 : 0; }
     } else {
+      for (let i = 0; i < 12; i++) b[i] = bv(i);
       a[2] = A[2] || 0; a[3] = A[3] || 0;
       // Chrome on Windows puts a D-input hat (D-pad) on axis 9: -1 = up, clockwise in steps of 2/7, ~1.29 = centred
       const h = A[9];
