@@ -186,6 +186,7 @@ function buildArt() {
   for (const n of ['g_pistol','g_shotgun','g_smg','g_zapper']) { ART[n] = Array(SPR_LV).fill(IMG[n]); ART[n + '_up'] = tinted(IMG[n], '#b14bff', 0.28); }
   ART.mound = ART.mound0 = shadeSet(moundImg(), SPR_LV, 0.9);
   ART.mate = MATE.every(n => IMG[n]) ? MATE.map(n => shadeSet(IMG[n], 8, 0.9)) : null;
+  ART.mateC = { foreman: ART.mate };
   ART.zf = {};
   for (const t of ['walker','runner','brute','hound']) {
     const fr = [0, 1, 2, 3].map(i => IMG['z_' + t + '_' + i]);
@@ -193,6 +194,38 @@ function buildArt() {
   }
   ART.drops = { max: dropIcon('AMMO', '#e3261b'), insta: dropIcon('KILL', '#7a1fd6'), dbl: dropIcon('x2', '#ffd21a'), nuke: dropIcon('BOOM', '#ff7a00') };
 }
+
+/* ---------- characters (colour variants of the survivor art: vest and gear recoloured, skin kept) ---------- */
+const CHARS = [
+  { id: 'foreman', name: 'Foreman', sub: 'Night shift crew' },
+  { id: 'frost', name: 'Frost', sub: 'Polar station crew', hue: 0.53, sat: 0.85 },
+  { id: 'toxic', name: 'Toxic', sub: 'Cleanup crew', hue: 0.25, sat: 0.8 },
+  { id: 'crimson', name: 'Crimson', sub: 'Rescue crew', hue: 0.92 },
+  { id: 'ghost', name: 'Ghost', sub: 'Orbital crew', sat: 0.06, val: 0.95 }
+];
+const charDef = id => CHARS.find(c => c.id === id) || CHARS[0];
+function recolorChar(src, c) {
+  if (!c.hue && c.sat === undefined) return src;
+  return perm(src, (p, i) => {
+    if (p[i + 3] < 10) return;
+    const r = p[i] / 255, g = p[i + 1] / 255, b = p[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!mx || d / mx < 0.85 || mx < 0.4 || mx > 0.97) return;
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; if (h < 0) h += 1;
+    if (h > 0.095) return; // orange vest only: skin, yellow helmet lamp and muzzle flash keep their colour
+    h = (h + (c.hue || 0)) % 1; const sv = Math.min(1, d / mx * (c.sat === undefined ? 1 : c.sat)), v = Math.min(1, mx * (c.val || 1));
+    const f = (n) => { const k = (n + h * 6) % 6; return v - v * sv * Math.max(0, Math.min(k, 4 - k, 1)); };
+    p[i] = f(5) * 255; p[i + 1] = f(3) * 255; p[i + 2] = f(1) * 255;
+  });
+}
+function charFrames(id) { // shaded frames for drawing a teammate in the world
+  if (!ART.mate) return null;
+  if (!ART.mateC[id]) ART.mateC[id] = MATE.map(n => shadeSet(recolorChar(IMG[n], charDef(id)), 8, 0.9));
+  return ART.mateC[id];
+}
+const charCache = {};
+function charImg(id) { return charCache[id] || (charCache[id] = IMG.mate_0 ? recolorChar(IMG.mate_0, charDef(id)) : null); }
+let charChoice = null;
+function pickedChar() { const c = charChoice || store.get('char', 'foreman'); return CHARS.some(x => x.id === c) ? c : 'foreman'; }
 
 /* ---------- map themes (textures for the extra maps are drawn in code) ---------- */
 let DIRT = ['#3a2a1c', '#5a4530'];
@@ -1128,7 +1161,7 @@ function render() {
   if (ART.mate) for (const m of Object.values(NET.players)) {
     if (m.dead || m.rx === undefined) continue;
     const fr = m.down ? 3 : m.f ? 2 : m.mv ? (Math.floor(time * 3.2) & 1) : 0;
-    push(m.rx, m.ry, ART.mate[fr], 0.95, 0, { glow: 3, name: m.name + (m.down ? ' (DOWN)' : '') });
+    push(m.rx, m.ry, (charFrames(m.ch) || ART.mate)[fr], 0.95, 0, { glow: 3, name: m.name + (m.down ? ' (DOWN)' : '') });
   }
   for (const d of drops) push(d.x, d.y, [ART.drops[d.k]], 0.38, 0.2 + Math.sin(time * 4) * 0.06, { full: true, blink: d.t < 5 });
   list.sort((a, b) => b.ty - a.ty);
@@ -1411,14 +1444,15 @@ function drawFit(cvs, img) {
 let stageIdx = 0;
 function refreshLobby() {
   showBest(); setCoins(coins());
-  const id = SKIN_W[stageIdx];
-  drawFit($('stageGun'), gunImg(id, false));
-  $('stName').textContent = WEAP[id].name;
-  $('stSkin').textContent = (SKINS.find(k => k.id === (EQ[id] || 'default')) || SKINS[0]).name + ' skin';
-  if (window.__lobby3d) window.__lobby3d.refreshGun();
+  const c = charDef(pickedChar()), img = charImg(c.id);
+  if (img) drawFit($('stageChar'), img);
+  $('stName').textContent = c.name;
+  $('stSkin').textContent = c.sub;
+  if (window.__lobby3d) window.__lobby3d.refreshChar();
 }
-$('stPrev').addEventListener('click', () => { stageIdx = (stageIdx + SKIN_W.length - 1) % SKIN_W.length; refreshLobby(); });
-$('stNext').addEventListener('click', () => { stageIdx = (stageIdx + 1) % SKIN_W.length; refreshLobby(); });
+function stepChar(d) { const i = CHARS.findIndex(c => c.id === pickedChar()); charChoice = CHARS[(i + d + CHARS.length) % CHARS.length].id; store.set('char', charChoice); refreshLobby(); }
+$('stPrev').addEventListener('click', () => stepChar(-1));
+$('stNext').addEventListener('click', () => stepChar(1));
 
 let armW = 'pistol';
 function renderArmory() {
@@ -1676,16 +1710,16 @@ function snapshot() {
     cr: [crate.st, crate.show, crate.owner || null],
     dr: drops.map(d => [d.k, Math.round(d.x * 100), Math.round(d.y * 100), Math.round(d.t)]),
     ins: Math.ceil(insta), db: Math.ceil(dbl),
-    pl: [[NET.id, NET.name, Math.round(P.x * 100), Math.round(P.y * 100), +P.a.toFixed(2), P.down ? 1 : 0, P.dead ? 1 : 0, P.guns[P.cur].id, (firing || padFiring) && !P.sprint ? 1 : 0],
-      ...Object.values(NET.players).map(m => [m.id, m.name, Math.round(m.x * 100), Math.round(m.y * 100), m.a, m.down ? 1 : 0, m.dead ? 1 : 0, m.gun, m.f ? 1 : 0])]
+    pl: [[NET.id, NET.name, Math.round(P.x * 100), Math.round(P.y * 100), +P.a.toFixed(2), P.down ? 1 : 0, P.dead ? 1 : 0, P.guns[P.cur].id, (firing || padFiring) && !P.sprint ? 1 : 0, pickedChar()],
+      ...Object.values(NET.players).map(m => [m.id, m.name, Math.round(m.x * 100), Math.round(m.y * 100), m.a, m.down ? 1 : 0, m.dead ? 1 : 0, m.gun, m.f ? 1 : 0, m.ch])]
   };
 }
-function setPlayer(id, name, x, y, a, down, dead, gun, f) {
+function setPlayer(id, name, x, y, a, down, dead, gun, f, ch) {
   let m = NET.players[id];
   if (!m) { m = NET.players[id] = { id, rx: x, ry: y, fireT: 0 }; }
   if (down && !m.down && !dead) showMsg(name.toUpperCase() + ' IS DOWN', 'Get to them and revive.', 2.2);
   m.mv = Math.hypot(x - m.x, y - m.y) > 0.01;
-  Object.assign(m, { name, x, y, a, down: !!down, dead: !!dead, gun, f: !!f, seen: performance.now() });
+  Object.assign(m, { name, x, y, a, down: !!down, dead: !!dead, gun, f: !!f, ch: CHARS.some(c => c.id === ch) ? ch : 'foreman', seen: performance.now() });
 }
 /* client: apply the host's snapshot */
 function applySnap(m) {
@@ -1722,7 +1756,7 @@ function applySnap(m) {
   drops = m.dr.map(d => ({ k: d[0], x: d[1] / 100, y: d[2] / 100, t: d[3] }));
   insta = m.ins; dbl = m.db;
   const ids = new Set();
-  for (const p of m.pl) { if (p[0] === NET.id) continue; ids.add(p[0]); setPlayer(p[0], p[1], p[2] / 100, p[3] / 100, p[4], p[5], p[6], p[7], p[8]); }
+  for (const p of m.pl) { if (p[0] === NET.id) continue; ids.add(p[0]); setPlayer(p[0], p[1], p[2] / 100, p[3] / 100, p[4], p[5], p[6], p[7], p[8], p[9]); }
   for (const id of Object.keys(NET.players)) if (!ids.has(id)) delete NET.players[id];
 }
 /* client: smooth the host's zombies between snapshots */
@@ -1755,7 +1789,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.role === 'client' && NET.sendT <= 0) {
     NET.sendT = 1 / 15;
-    netSend({ t: 'st', x: Math.round(P.x * 100), y: Math.round(P.y * 100), a: +P.a.toFixed(2), down: P.down ? 1 : 0, dead: P.dead ? 1 : 0, gun: P.guns[P.cur].id, f: (firing || padFiring) && !P.sprint ? 1 : 0 });
+    netSend({ t: 'st', x: Math.round(P.x * 100), y: Math.round(P.y * 100), a: +P.a.toFixed(2), down: P.down ? 1 : 0, dead: P.dead ? 1 : 0, gun: P.guns[P.cur].id, f: (firing || padFiring) && !P.sprint ? 1 : 0, ch: pickedChar() });
   }
   if (NET.role === 'host' && NET.sendT <= 0) { NET.sendT = 1 / 12; netBroadcast(snapshot()); }
 }
@@ -1769,7 +1803,7 @@ function onMsg(m, from) {
         NET.lobby = NET.lobby.filter(l => l.id !== from); NET.lobby.push({ id: from, name: String(m.name || 'Survivor').slice(0, 14) });
         lobbyUpdate(); break;
       }
-      case 'st': if (state === 'play' || state === 'paused') { const n = (NET.lobby.find(l => l.id === from) || {}).name || 'Survivor'; setPlayer(from, n, m.x / 100, m.y / 100, m.a, m.down, m.dead, m.gun, m.f); } break;
+      case 'st': if (state === 'play' || state === 'paused') { const n = (NET.lobby.find(l => l.id === from) || {}).name || 'Survivor'; setPlayer(from, n, m.x / 100, m.y / 100, m.a, m.down, m.dead, m.gun, m.f, m.ch); } break;
       case 'hit': { const z = zombies.find(z => z.id === m.id); if (z && !z.dead) damage(z, Math.min(+m.d || 0, 20000), !!m.m, from); break; }
       case 'door': if (DOORS[m.i]) openDoor(DOORS[m.i]); break;
       case 'gen': if (props[m.i] && props[m.i].t === 'gen') genOn(props[m.i]); break;

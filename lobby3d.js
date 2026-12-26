@@ -40,6 +40,19 @@ door.position.set(1.4, 2.1, -6.45); S.add(door);
 const TX = 1.3;
 const focus = new THREE.Object3D(); focus.position.set(TX, 0, 0); S.add(focus);
 
+// the picked character stands in the spotlight, drawn by the game onto #stageChar
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.025, 8, 96), new THREE.MeshBasicMaterial({ color: 0xffc629 }));
+ring.rotation.x = Math.PI / 2; ring.position.set(TX, 0.02, 0); S.add(ring);
+const glowC = document.createElement('canvas'); glowC.width = glowC.height = 128;
+{ const g = glowC.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,198,41,.5)'); gr.addColorStop(1, 'rgba(255,198,41,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glowC), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+glow.rotation.x = -Math.PI / 2; glow.position.set(TX, 0.01, 0); S.add(glow);
+const charCanvas = document.getElementById('stageChar');
+const charTex = new THREE.CanvasTexture(charCanvas); charTex.encoding = THREE.sRGBEncoding;
+const CH = 2.35;
+const hero = new THREE.Sprite(new THREE.SpriteMaterial({ map: charTex, transparent: true, alphaTest: 0.3, fog: false }));
+hero.scale.set(CH * charCanvas.width / charCanvas.height, CH, 1); hero.position.set(TX, CH / 2, 0.3); S.add(hero);
+
 // sprites
 function sprite(name, h, x, z, tint) {
   const m = new THREE.SpriteMaterial({ map: tex(name), color: tint || 0xaaaabb, fog: true, transparent: true, alphaTest: 0.3 });
@@ -100,6 +113,7 @@ function frame(now) {
   if (w !== w0 || h !== h0) { w0 = w; h0 = h; R.setSize(w, h, false); C.aspect = w / h; C.fov = w / h < 1.4 ? 58 : 48; C.updateProjectionMatrix(); }
   C.position.set(0.4 + Math.sin(t * 0.18) * 0.35 + px * 0.5, 1.75 + py * 0.25, 5.8 + Math.cos(t * 0.15) * 0.25);
   C.lookAt(look);
+  hero.position.y = CH / 2 + Math.sin(t * 1.6) * 0.015;
   red.intensity = 2.4 * (Math.random() < 0.03 ? 0.2 : 1);
   for (const z of zombies) {
     z.x += z.v * dt; z.t += dt;
@@ -113,5 +127,5 @@ function frame(now) {
   R.render(S, C);
 }
 requestAnimationFrame(frame);
-window.__lobby3d = { refreshGun() {} };
+window.__lobby3d = { refreshGun() {}, refreshChar() { charTex.needsUpdate = true; } };
 })();

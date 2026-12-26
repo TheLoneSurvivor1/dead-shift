@@ -152,7 +152,9 @@ body.no3d #hangar{display:block}
 .nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #stage{position:relative;display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;align-content:flex-end;gap:12px;min-height:0}
 #stageGun{display:none;max-height:60vh;max-width:100%;flex-basis:100%;object-fit:contain;filter:drop-shadow(0 10px 24px #000)}
-#stageGun,#stageInfo{display:none!important}
+#stageGun{display:none!important}
+#stageChar{display:none;max-height:58vh;max-width:100%;flex-basis:100%;object-fit:contain;filter:drop-shadow(0 10px 24px #000)}
+body.no3d #stageChar{display:block}
 #stageInfo{display:flex;align-items:center;gap:10px;align-self:flex-end;padding:6px 8px;border-radius:40px;background:rgba(10,10,14,.5);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #stageInfo .nm{text-align:center;min-width:150px}
 #stageInfo b{display:block;font-weight:800;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
@@ -180,7 +182,8 @@ body.no3d #hangar{display:block}
     </nav>
     <section id="stage">
       <canvas id="stageGun" width="380" height="400"></canvas>
-      <div id="stageInfo"><button class="arrow" id="stPrev" aria-label="Previous weapon">‹</button><div class="nm"><b id="stName">Rust Revolver</b><span id="stSkin">Factory</span></div><button class="arrow" id="stNext" aria-label="Next weapon">›</button></div>
+      <canvas id="stageChar" width="260" height="520"></canvas>
+      <div id="stageInfo"><button class="arrow" id="stPrev" aria-label="Previous character">‹</button><div class="nm"><b id="stName">Foreman</b><span id="stSkin">Night shift crew</span></div><button class="arrow" id="stNext" aria-label="Next character">›</button></div>
       <button id="bPlay" disabled>PLAY<small>SOLO OR CO-OP · DEAD TOWN</small></button>
     </section>
     <footer><span>Made by TheLoneSurvivor</span><span>Art and sound made with ElevenLabs</span></footer>
