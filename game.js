@@ -75,7 +75,7 @@ const CHARS = [
 const CHAR_IMGS = []; for (const c of CHARS) if (c.img !== 'mate') for (let i = 0; i < 4; i++) CHAR_IMGS.push(c.img + '_' + i);
 const ZFRAMES = []; for (const t of ['walker','runner','brute','hound','bloater']) for (let i = 0; i < 4; i++) ZFRAMES.push('z_' + t + '_' + i);
 const SND_NAMES = ['pistol','shotgun','smg','zapper','reload','empty','groan1','groan2','brute','zdeath','hit','hurt','buy','door',
-  'generator','power','round','egg','crate','drink','gameover','step','slide','dig','hound','houndround','forge','breath','night','knife'];
+  'generator','power','round','egg','crate','drink','gameover','step','slide','dig','hound','houndround','forge','breath','night','knife','menu'];
 const IMG = {}, SND_RAW = {}, SND = {};
 let loadedCount = 0;
 const totalAssets = IMG_NAMES.length + SKIN_IMGS.length + ZFRAMES.length + MATE.length + CHAR_IMGS.length + SND_NAMES.length;
@@ -94,7 +94,7 @@ function loadSnd(n) {
 }
 
 /* ---------- audio ---------- */
-let AC = null, master = null, ambSrc = null;
+let AC = null, master = null, ambSrc = null, menuSrc = null, menuGain = null;
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
   try {
@@ -102,7 +102,7 @@ function initAudio() {
     master = AC.createGain(); master.gain.value = (CG.muted || CG.adActive) ? 0 : SET.vol; master.connect(AC.destination);
     for (const n of SND_NAMES) {
       const b = SND_RAW[n]; if (!b) continue;
-      AC.decodeAudioData(b.slice(0)).then(buf => { SND[n] = buf; if (n === 'night' && state === 'play') startAmbient(); }).catch(() => {});
+      AC.decodeAudioData(b.slice(0)).then(buf => { SND[n] = buf; if (n === 'night' && state === 'play') startAmbient(); if (n === 'menu' && state !== 'play') startMenuMusic(); }).catch(() => {});
     }
   } catch (_) { AC = null; }
 }
@@ -113,6 +113,21 @@ function play(n, vol = 1, rate = 1) {
   s.connect(g); g.connect(master); s.start();
   return s;
 }
+/* main-menu music: loops on the menus, fades out when a game starts */
+function startMenuMusic() {
+  if (!AC || !SND.menu || menuSrc || state === 'play' || state === 'paused') return;
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  const s = AC.createBufferSource(); s.buffer = SND.menu; s.loop = true; s.loopStart = 0.03; s.loopEnd = Math.max(1, SND.menu.duration - 0.03); // skip mp3 padding for a gapless loop
+  const g = AC.createGain(); g.gain.value = 0; g.gain.linearRampToValueAtTime(SET.mus, AC.currentTime + 1.5);
+  s.connect(g); g.connect(master); s.start(); menuSrc = s; menuGain = g;
+}
+function stopMenuMusic() {
+  if (!menuSrc) return;
+  const s = menuSrc, g = menuGain; menuSrc = menuGain = null;
+  try { g.gain.cancelScheduledValues(AC.currentTime); g.gain.setValueAtTime(g.gain.value, AC.currentTime); g.gain.linearRampToValueAtTime(0, AC.currentTime + 0.6); s.stop(AC.currentTime + 0.65); } catch (_) { try { s.stop(); } catch (__) {} }
+}
+// browsers only allow sound after a tap, click or key press, so the music starts on the first one
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (state === 'title') { initAudio(); startMenuMusic(); } }, true);
 function startAmbient() {
   if (!AC || !SND.night || ambSrc) return;
   const s = AC.createBufferSource(); s.buffer = SND.night; s.loop = true; s.playbackRate.value = CUR.amb || 1;
@@ -476,7 +491,7 @@ let padAds = false, storm = false, adsIn = false, headT = 0, frozeMsgT = 0, zcv 
 let insta = 0, dbl = 0, time = 0, hitT = 0, hurtFlash = 0, flicker = 0, groanBudget = 0, white = 0, lastKill = null;
 let flow = new Int16Array(MW * MH), flowTile = -1;
 let firing = false, keys = {}, turnIn = 0, pitchIn = 0, moveX = 0, moveY = 0, slideReq = false, knifeReq = false;
-const DEF_SET = { lookY: true, invY: false, lookTouch: 1, lookMouse: 1, lookPad: 1, rumble: true, vol: 0.85, amb: 0.5, gfx: 'med', cross: 'plus', ccol: '#ffffff', autoSprint: true, fps: false, btnOp: 1 };
+const DEF_SET = { mus: 0.6, lookY: true, invY: false, lookTouch: 1, lookMouse: 1, lookPad: 1, rumble: true, vol: 0.85, amb: 0.5, gfx: 'med', cross: 'plus', ccol: '#ffffff', autoSprint: true, fps: false, btnOp: 1 };
 let SET = Object.assign({}, DEF_SET, store.get('settings', {}));
 const GFX = { low: 180, med: 240, high: 320 };
 let pausedAt = 0, sprintLock = false, editing = false, ambGain = null, fpsN = 0, fpsT = 0;
@@ -1404,7 +1419,7 @@ function frame(t) {
 function screenRaw(id) { for (const s of document.querySelectorAll('.scr')) if (s.id !== 'rot') s.classList.toggle('on', s.id === id); }
 function startGame(idx, mapId) {
   if (CG.adActive) { CG.pendingStart = [idx, mapId]; return; }
-  lockLandscape(); initAudio(); flowCache.clear(); setMap(mapId || pickedMap()); newGame(); state = 'play';
+  lockLandscape(); initAudio(); stopMenuMusic(); flowCache.clear(); setMap(mapId || pickedMap()); newGame(); state = 'play';
   P.down = P.dead = false; reviving = null; NET.overSent = false;
   if (typeof idx === 'number') { P.x = CUR.spawn[0] + (idx % 2) * 0.9; P.y = CUR.spawn[1] + (idx >> 1) * 0.9; }
   screen(null); $('hud').style.display = 'block'; $('touch').style.display = inputMode === 'touch' ? 'block' : 'none';
@@ -1448,6 +1463,7 @@ function toTitle() {
   state = 'title'; screen('title'); $('hud').style.display = 'none'; $('touch').style.display = 'none'; cgPlay(false);
   if (ambSrc) { try { ambSrc.stop(); } catch (_) {} ambSrc = null; }
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
+  startMenuMusic();
   refreshLobby();
 }
 function showBest() { const b = store.get('best', 0); $('best').textContent = b ? 'Best: round ' + b : 'Best: —'; }
@@ -1647,9 +1663,10 @@ const SET_UI = [
   ['s', 'fps', 'Show FPS', '', [[true, 'On'], [false, 'Off']]],
   ['h', 'Sound'],
   ['r', 'vol', 'Master volume', '', 0, 1, 0.05],
-  ['r', 'amb', 'Ambience', 'Wind, crickets, crows', 0, 1, 0.05]
+  ['r', 'amb', 'Ambience', 'Wind, crickets, crows', 0, 1, 0.05],
+  ['r', 'mus', 'Menu music', 'Plays on the main menu', 0, 1, 0.05]
 ];
-const fmt = (k, v) => k === 'vol' || k === 'amb' || k === 'btnOp' ? Math.round(v * 100) + '%' : (+v).toFixed(2) + '×';
+const fmt = (k, v) => k === 'vol' || k === 'amb' || k === 'mus' || k === 'btnOp' ? Math.round(v * 100) + '%' : (+v).toFixed(2) + '×';
 function renderSettings() {
   $('setList').innerHTML = SET_UI.map((r, i) => {
     if (r[0] === 'h') return '<h3>' + r[1] + '</h3>';
@@ -1673,6 +1690,7 @@ function applySet() {
   document.documentElement.style.setProperty('--bo', SET.btnOp);
   cgAudio();
   if (ambGain) ambGain.gain.value = SET.amb;
+  if (menuGain && AC) { menuGain.gain.cancelScheduledValues(AC.currentTime); menuGain.gain.value = SET.mus; }
   $('fps').style.display = SET.fps ? 'block' : 'none';
   $('bSprint').style.display = SET.autoSprint ? 'none' : 'grid';
 }
@@ -2207,5 +2225,5 @@ Promise.all([...IMG_NAMES.map(loadImg), ...SKIN_IMGS.map(loadImg), ...ZFRAMES.ma
 });
 
 window.__ds = { get P() { return P; }, get zombies() { return zombies; }, get state() { return state; }, get round() { return round; }, props: () => props, get doors() { return DOORS; }, doUse, startGame, setFiring: v => firing = v, give: id => giveGun(id), slide: () => slideReq = true, knife: () => knifeReq = true, get power() { return power; }, setPower: () => { power = true; buildLight(); }, nextRound: () => { zombies = []; toSpawn = 0; round = 4; nextRound(); }, move: (x, y) => { moveX = x; moveY = y; }, hurtMe: n => hurt(n), get net() { return NET; }, msg: (m, from) => onMsg(m, from), snap: () => snapshot(), get map() { return CUR.id; }, get cg() { return CG; },
-  t: { buildPropBlock, get pblock() { return pblock; }, crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
+  t: { get menuOn() { return !!menuSrc; }, buildPropBlock, get pblock() { return pblock; }, crateRoll, stat, forgeMul, explode, activateTrap, shootSkull, spawnZombie, nextRound, fire, knife, setRound: n => { round = n; }, get storm() { return storm; }, get skullsShot() { return skullsShot; }, get toSpawn() { return toSpawn; }, get eggDone() { return eggDone; }, WEAP, setAds: v => { adsIn = v; } } };
 })();
